@@ -168,6 +168,10 @@ mark.hl.tmp{background:var(--hltmp)}
 .erchip{position:fixed;z-index:30;background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 body.marking .nb li{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;cursor:text}
 body.marking .nb{outline:1px dashed var(--hlbtn);outline-offset:4px;border-radius:4px}
+.xrow{display:flex;align-items:flex-end;justify-content:center;gap:8px;flex-wrap:wrap;padding:10px 6px}
+.xi{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted)}
+.xi svg{width:70px;height:40px;display:block}.xi .w-line{stroke-width:2}
+.xlab{font-family:var(--f-mono);font-weight:700;color:var(--label);font-size:13px}
 details summary{cursor:pointer;font-size:13px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.card{animation:in .18s ease-out}@keyframes in{from{transform:translateY(4px)}to{transform:none}}}
 </style>
@@ -784,20 +788,189 @@ function renderQuiz(){
   if(ans)V.querySelector('#nx').onclick=()=>{z.i++;z.picked=null;renderQuiz()};
 }
 
+/* ===== 判定ドリル v2 ===== */
+Object.assign(FORM,{texp:{n:'拡大型<br>トライアングル',p:[70,60,76,50,86,38],l:[[1,60,5,40],[2,76,4,86]]}});
+const rnd=(a,b)=>a+Math.random()*(b-a), ri=(a,b)=>Math.round(rnd(a,b)), pick=a=>a[Math.floor(Math.random()*a.length)];
+const SD=[
+ {id:'sb1',sec:'基本',d:'candle',q:'2波の安値（ヒゲ）が1波の始点を割り、終値は始点の上で引けた。カウントは？',c:['ルール違反（カウント否定）','終値が上なので問題ない','ガイドライン違反だが有効','ローソク足では判定しない'],a:0,ex:'ルールはヒゲを含む高値・安値で判定する。1時間足以上では厳格に守る。'},
+ {id:'sb2',sec:'基本',d:'cycle',q:'図の5波の後のA-B-C全体は、一回り大きな波で見ると何にあたる？',c:['2波（または4波）','3波','1波','5波'],a:0,ex:'5波で完了した推進波は一つ上の1波（3波・5波）、続くABCは一つ上の2波（4波）。'},
+ {id:'sb3',sec:'基本',p:{pts:L([[10,'始'],[20,null],[15,null],[30,null],[25,null],[40,'1'],[32,null],[36,null],[25,'2'],[45,null],[37,null],[70,null],[60,null],[85,'3']])},q:'図の2波を細かく見ると、副次波はいくつ？',c:['3つ','5つ','2つ','4つ'],a:0,ex:'インパルスは5-3-5-3-5。2波・4波は3波構成。'},
+ {id:'sb4',sec:'基本',p:{pts:L([[100,'始'],[60,'A'],[80,'B'],[40,'C']])},q:'この修正は急こう配・横ばいのどちら？主に何を修正している？',c:['急こう配：価格の修正','横ばい：時間の調整','急こう配：時間の調整','横ばい：価格の修正'],a:0,ex:'ジグザグ系は急こう配で、価格の修正が中心。'},
+ {id:'sb5',sec:'基本',p:{pts:L([[100,'始'],[70,'A'],[99,'B'],[68,'C']])},q:'この修正は急こう配・横ばいのどちら？主に何を調整している？',c:['横ばい：時間の調整','急こう配：価格の修正','横ばい：価格の修正','急こう配：時間の調整'],a:0,ex:'フラット・トライアングル・ダブルスリーは横ばいで、時間の調整が中心。'},
+ {id:'sb6',sec:'基本',d:'impulse',nr:1,q:'上昇トレンドの図で、2波はアクション波・リアクション波のどちら？',c:['リアクション波（形は修正波）','アクション波（形は推進波）','アクション波（形は修正波）','リアクション波（形は推進波）'],a:0,ex:'リアクション波はすべて修正波。推進波は必ずアクション波として出る。'},
+ {id:'sb7',sec:'基本',q:'値幅では3波が1波より小さいが、変化率では1波・5波より大きい。ルール違反？',c:['違反ではない','違反','ガイドライン違反','判断できない'],a:0,ex:'波の大きさは価格の変化率で測る（片対数チャート）。'},
+ {id:'sb8',sec:'基本',q:'1分足でごくわずかに2波が1波の始点を割った。どう考える？',c:['小さい時間軸では行き過ぎが起きることもある','どの時間軸でも即カウント破たん','1分足ではルールが逆になる','ガイドラインの問題なので無視してよい'],a:0,ex:'ルールは1時間足以上では厳格に守る。1分足・5分足ではわずかな行き過ぎが起きることもある。'},
+ {id:'si1',sec:'インパルス',p:{pts:L([[10,'始'],[30,'1'],[22,'2'],[45,'a'],[36,'b'],[70,'c'],[58,'4'],[85,'5']]),hl:[2,5]},q:'3波（色付き）の中身がa-b-cの3波に見える。全体はインパルス？',c:['インパルスではない（修正波を疑う）','インパルス','ダイアゴナル','フェイラー'],a:0,ex:'3波は必ずインパルス。そうでなければダブルジグザグなどの修正波を疑う。'},
+ {id:'si2',sec:'インパルス',p:{pts:L([[10,'始'],[40,'1'],[22,'2'],[85,'3'],[60,'a'],[78,'b'],[38,'c'],[70,'d'],[55,'e'],[100,'5']]),refs:[{x1:1,v1:40,x2:9,v2:40,text:'1波の終点',below:true}]},q:'4波トライアングルのc波が1波の終点に食い込んだ。カウントは？',c:['破たん','a波でなければ問題ない','トライアングルなので例外','フェイラーになる'],a:0,ex:'例外がありうるのはa波がごくわずかに食い込む場合だけ。c波・e波なら破たん。'},
+ {id:'si3',sec:'インパルス',p:{pts:L([[10,'始'],[40,'1'],[22,'2'],[85,'3'],[39,'a'],[70,'b'],[50,'c'],[64,'d'],[55,'e'],[100,'5']]),refs:[{x1:1,v1:40,x2:9,v2:40,text:'1波の終点',below:true}]},q:'4波トライアングルのa波だけが、ごくわずかに1波の終点に食い込んだ。',c:['例外としてありうる','即カウント破たん','フェイラーになる','5波が延長する'],a:0,ex:'4波がトライアングルのとき、a波のごくわずかな食い込みは例外としてありうる。'},
+ {id:'si4',sec:'インパルス',d:'ext3',q:'色付きの部分は何？',c:['3波の延長','5波の延長','1波の延長','フェイラー'],a:0,ex:'最も延長しやすいのは3波。延長すると1波と5波がそろいやすい。'},
+ {id:'si5',sec:'インパルス',p:{pts:L([[10,'始'],[30,'1'],[22,'2'],[50,'3'],[40,'4'],[58,'i'],[52,'ii'],[80,'iii'],[72,'iv'],[100,'5']]),hl:[4,9]},q:'5波（色付き）が延長した。その後の修正の目安は？',c:['延長した5波の中のiiの終点付近','1波の終点','3波の始点','5波の終点のすぐ下'],a:0,ex:'5波延長の後は急反転しやすく、延長部分の2波（ii）の終点付近が目安。'},
+ {id:'si6',sec:'インパルス',d:'trunc',q:'この5波の終わり方は？',c:['フェイラー（トランケーション）','5波の延長','拡大型ダイアゴナル','ルール違反'],a:0,ex:'5波が3波の終点を超えずに終わる形。3波が大きく伸びた後に起きやすい。'},
+ {id:'si7',sec:'インパルス',p:{pts:L([[10,'始'],[30,'1'],[22,'2'],[90,'3'],[66,'4'],[84,'5']])},q:'フェイラーで完成したとほぼ確定するのは、どこを割り込んだとき？',c:['4波の終点','3波の終点','2波の終点','1波の終点'],a:0,ex:'それまでは5波の中の1波にすぎない可能性もある。'},
+ {id:'si8',sec:'インパルス',p:{pts:L([[10,'始'],[40,'1'],[24,'a'],[32,'b'],[16,'2'],[85,'3']])},q:'2波が図のように鋭く深い修正だった。4波はどうなりやすい？',c:['横ばいの修正（フラット・トライアングルなど）','同じく鋭く深い修正','必ずジグザグ','4波は出ない'],a:0,ex:'オルタネーション：2波が急こう配なら4波は横ばいになりやすい（ガイドライン）。'},
+ {id:'si9',sec:'インパルス',p:{pts:lab5([10,40,25,56,44,74])},q:'3波の後、4波・5波の目安になるチャネルの引き方は？',c:['1波と3波の終点を結んだ線の平行線を2波の終点から引く','2波と4波の終点を結ぶ','1波の始点と3波の終点を結ぶ','A波の始点とB波の終点を結ぶ'],a:0,ex:'4波がその線で止まらなければ、2波と4波の終点を結んで引き直す。'},
+ {id:'si10',sec:'インパルス',p:{pts:lab5([10,40,25,56,47,76])},q:'4波が想定のラインで止まらなかった。5波の目安は？',c:['2波と4波の終点を結び、平行線を3波の終点から引く','1波と3波の終点を結ぶ','2波の終点を水平に延ばす','4波の終点の2倍'],a:0,ex:'5波がこのラインを超えるのがスローオーバー。'},
+ {id:'si11',sec:'インパルス',q:'5波がチャネルラインに近づくにつれ、出来高が増えている。起きやすいのは？',c:['スローオーバー','ラインの手前で失速','フェイラー','4波の延長'],a:0,ex:'出来高が増えればスローオーバー、減れば届かないことが多い。'},
+ {id:'si12',sec:'インパルス',d:'vol',q:'5波の出来高が3波と同じか上回った（プライマリーより小さい階層）。考えられるのは？',c:['5波の延長','フェイラー','すぐ反転','ダイアゴナル'],a:0,ex:'通常は5波の出来高は3波より少なくなる。'},
+ {id:'si13',sec:'インパルス',q:'インパルスの2波がトライアングルに見える。どう考える？',c:['Y波がトライアングルのダブルスリーを疑う','そのままトライアングルでよい','3波が始まった','ダイアゴナル'],a:0,ex:'2波は原則トライアングルにならない。'},
+ {id:'si14',sec:'インパルス',q:'一回り大きなインパルスの5波の位置にある5波動。延長しやすいのは？',c:['5波','3波','1波','どれも同じ'],a:0,ex:'その位置では5波が延長しやすい。'},
+ {id:'si15',sec:'インパルス',q:'3波と4波の間で、2つの階層の5波が同時にチャネルラインに届いた。',c:['トレンド転換の可能性が高い','延長が始まる','カウント破たん','何も言えない'],a:0,ex:'2つの階層の5波が同時に届くと、両方の5波が完成しやすい。'},
+ {id:'sd1',sec:'ダイアゴナル',p:{pts:L([[10,'始'],[30,'1'],[20,'2'],[36,'3'],[28,'4'],[42,'5']]),refs:[{x1:1,v1:30,x2:5,v2:42},{x1:2,v1:20,x2:5,v2:32}]},q:'上昇の始まり（1波の位置）に図の形が出た。その後の想定は？',c:['修正をはさんで上昇が続く（3波が延長しやすい）','すぐ下落トレンドに戻る','ここがトレンドの終わり','横ばいが続く'],a:0,ex:'リーディングダイアゴナル。完成後は押し目買いを考える。'},
+ {id:'sd2',sec:'ダイアゴナル',p:{pts:lab5([10,50,20,58,44,70]),refs:[{x1:1,v1:50,x2:5,v2:66},{x1:2,v1:20,x2:5,v2:56}]},q:'上昇の5波で図の形が完成した。その後の想定は？',c:['急反転（始点か2波の終点付近まで）','さらに上昇が加速','3波が延長する','横ばいが長く続く'],a:0,ex:'エンディングダイアゴナルはエネルギーが尽きたサイン。'},
+ {id:'sd3',sec:'ダイアゴナル',q:'3-3-3-3-3型ダイアゴナルの副次波に出ない波形は？',c:['トライアングル','ジグザグ','ダブルジグザグ','トリプルジグザグ'],a:0,ex:'副次波は原則ジグザグかジグザグの複合形。トライアングルは出ない。'},
+ {id:'sd4',sec:'ダイアゴナル',d:'dCon',q:'インパルスの3波の位置に図の形が出た。どう考える？',c:['3波にダイアゴナルは出ないので別のカウントを探す','問題ない','3波の延長','ランニング'],a:0,ex:'ダイアゴナルが出るのは1波・5波・A波・C波（フラットのC波）。'},
+ {id:'sd5',sec:'ダイアゴナル',d:'dExp',q:'このダイアゴナルの5波でよくあることは？',c:['ラインに届かない','必ずスローオーバー','フェイラー','2波が深くなる'],a:0,ex:'拡大型は5波がラインに届かないことが多い。フェイラーは起きない。'},
+ {id:'sd6',sec:'ダイアゴナル',q:'ダイアゴナルの2波は1波をどのくらい戻すことが多い？',c:['66〜81%','23.6〜38.2%','10%以下','100%以上'],a:0,ex:'2波・4波は直前の波の66〜81%がおよその目安。'},
+ {id:'sd7',sec:'ダイアゴナル',q:'ジグザグのB波にダイアゴナルは出る？',c:['出ない（A波・C波には出る）','出る','B波にだけ出る','必ず出る'],a:0,ex:'3波やB波には出ない。'},
+ {id:'sd8',sec:'ダイアゴナル',q:'本書の見解で、リーディングダイアゴナルの基本の副次波は？',c:['3-3-3-3-3','5-3-5-3-5','5-3-5','3-3-5'],a:0,ex:'5-3-5-3-5型は例外的。'},
+ {id:'sd9',sec:'ダイアゴナル',d:'dEnd',q:'5波が1-3ラインを一時的に超えて終わった。これを何という？',c:['スローオーバー','フェイラー','エクステンション','ランニング'],a:0,ex:'ダイアゴナルの5波でよく見られる。'},
+ {id:'sd10',sec:'ダイアゴナル',q:'ダイアゴナルで3波が1波より大きい。ルール違反？',c:['違反ではない（大きさの順はゆるい目安）','違反','拡大型でなければ違反','必ずインパルスになる'],a:0,ex:'1波＞3波＞5波は基本だが、ゆるい目安。'},
+ {id:'sz1',sec:'ジグザグ',p:{pts:L([[100,'始'],[88,null],[94,null],[74,null],[80,null],[60,'?'],[82,'?'],[30,'?']])},q:'5波で下げた後、3波で戻し、再び大きく下げた。ジグザグかインパルスか？',c:['まだ区別できない','ジグザグに確定','インパルスに確定','フラットに確定'],a:0,ex:'3本目の後の戻りや傾きなどで判断する。'},
+ {id:'sz2',sec:'ジグザグ',d:'zzSlope',q:'3本目（色付き）の傾きがA波より緩やか。可能性が高いのは？',c:['ジグザグのC波','インパルスの3波','トライアングル','フラット'],a:0,ex:'3本目が急なら3波の可能性が高い。'},
+ {id:'sz3',sec:'ジグザグ',p:{pts:L([[100,'始'],[60,'?'],[80,'?'],[8,'?']]),hl:[2,3]},q:'3本目（色付き）が1本目より急に大きく下げた。可能性が高いのは？',c:['インパルスの3波','ジグザグのC波','フラットのC波','トライアングル'],a:0,ex:'ジグザグのC波はA波より緩やかになりやすい。'},
+ {id:'sz4',sec:'ジグザグ',p:{pts:L([[100,'始'],[88,null],[94,null],[74,null],[80,null],[60,'?'],[82,'?'],[30,'?'],[75,'戻り']]),refs:[{x1:5,v1:60,x2:8,v2:60,text:'1本目の終点',below:true}]},q:'3本目の後の戻りが1本目の終点を超えた。言えることは？',c:['インパルスは否定（ジグザグ）','インパルスの4波','5波が始まった','まだ何も言えない'],a:0,ex:'4波は1波と重ならないので、インパルスの可能性が消える。'},
+ {id:'sz5',sec:'ジグザグ',q:'B波がジグザグのとき、B波の戻りの目安は？',c:['50〜79%','38〜50%','10〜40%','100%以上'],a:0,ex:'フラット・複合修正なら38〜79%、トライアングルなら38〜50%。'},
+ {id:'sz6',sec:'ジグザグ',q:'B波がランニングトライアングルのとき、B波の戻りの目安は？',c:['10〜40%','50〜79%','38〜79%','90%以上'],a:0,ex:'収縮型・バリアー型なら38〜50%。'},
+ {id:'sz7',sec:'ジグザグ',p:{pts:L([[100,'始'],[60,'A'],[80,'B'],[40,'C']])},q:'C波の到達の目安として平行になりやすいのは？',c:['A始点–B終点の線と、A終点–C終点の線','A始点–C終点の線と、B終点の水平線','A終点–B終点の線と、C終点の水平線','平行線は使わない'],a:0,ex:'A波の始点とB波の終点を結んだ線の平行線をA波の終点から引く。'},
+ {id:'sz8',sec:'ジグザグ',d:'wxy',q:'ダブルジグザグのつもりで見ていたが、Y波がW波の終点を超えられなかった。',c:['想定の破たんを疑う','問題ない','トリプルジグザグになる','フラットになる'],a:0,ex:'Y波はW波の終点を超える。'},
+ {id:'sz9',sec:'ジグザグ',q:'ジグザグのC波の大きさで最も多いのは？',c:['A波と同じ','A波の2.618倍','A波の0.382倍','A波の4.236倍'],a:0,ex:'次いで0.618倍か1.618倍。'},
+ {id:'sz10',sec:'ジグザグ',q:'インパルスの中でジグザグが最も出やすいのは？',c:['2波','4波','3波','5波'],a:0,ex:'4波でも珍しくない。'},
+ {id:'sz11',sec:'ジグザグ',q:'5分足以下のジグザグのC波でよく見られるのは？',c:['A波と同程度か小さい','A波の2倍以上','必ずA波より大きい','C波が出ない'],a:0,ex:'大きな階層ではC波が破壊的な下げになりやすい。'},
+ {id:'sf1',sec:'フラット',p:{pts:L([[40,'始'],[100,'3'],[78,'A'],[106,'B']]),refs:[{x1:1,v1:100,x2:3,v2:100,text:'3波の高値',below:true}]},q:'4波でB波が3波の高値を超えた。どう考える？',c:['拡大型フラットのB波の可能性（この後C波で下げる）','5波が確定','カウント破たん','ジグザグ'],a:0,ex:'オーソドックスな高値を超えるB波は「だまし」になりやすい。'},
+ {id:'sf2',sec:'フラット',p:{pts:L([[100,'始'],[70,'A'],[98,'B'],[20,'C']]),refs:[{x1:1,v1:70,x2:3,v2:70,text:'A波の終点',below:true}]},q:'C波がA波の終点を大きく超えたこのフラットは？',c:['C波巨大化フラット','ランニングフラット','レギュラーフラット','トライアングル'],a:0,ex:'よく見られ、性質はジグザグに近い。'},
+ {id:'sf3',sec:'フラット',q:'フラットのA波がトライアングルに見える。どう考える？',c:['A波はトライアングルにならないので別のカウント','問題ない','ランニングフラット','ダブルスリー確定'],a:0,ex:'A波はトライアングル以外の修正波。'},
+ {id:'sf4',sec:'フラット',q:'フラットのB波がトライアングルのとき、B波の戻りはどこで測る？',c:['B波が一番戻した地点（a波の終点など）','E波の終点','C波の終点','B波の始点'],a:0,ex:'戻りは一番戻した地点で測る。'},
+ {id:'sf5',sec:'フラット',q:'フラットのA波がジグザグだった。B波はどうなりやすい？',c:['フラット','ジグザグ','インパルス','ダイアゴナル'],a:0,ex:'A波とB波は違う形になりやすい。'},
+ {id:'sf6',sec:'フラット',q:'インパルスの中でフラットが出やすいのは？',c:['4波','2波','3波','1波'],a:0,ex:'2波より4波に出やすい。'},
+ {id:'sf7',sec:'フラット',q:'フラットのB波の中の波がA波の向きに大きく進む想定は？',c:['ほとんど実現しない','よく実現する','必ず実現する','ルール違反'],a:0,ex:'本書でもそうした想定はほぼ実現しないとしている。'},
+ {id:'sf8',sec:'フラット',q:'拡大型フラットのC波の比率の目安は？',c:['A波の1.618倍か2.618倍','A波の0.382倍','A波と同じだけ','A波の0.618倍以下'],a:0,ex:'B波は1.236倍か1.382倍が目安。'},
+ {id:'sf9',sec:'フラット',q:'A波やB波がフラットのとき、その中のc波はどうなりやすい？',c:['ダイアゴナル','トライアングル','ダブルスリー','ジグザグ'],a:0,ex:'A波・B波がフラットのとき、c波はダイアゴナルになりやすい。'},
+ {id:'st1',sec:'トライアングル',p:{pts:L([[90,'始'],[60,'A'],[96,'B'],[66,'C'],[86,'D'],[72,'E']])},q:'B波がA波の始点を超えた後、収縮している。この形は？',c:['ランニングトライアングル','拡大型トライアングル','拡大型フラット','ダイアゴナル'],a:0,ex:'収縮型の約4割がランニング。'},
+ {id:'st2',sec:'トライアングル',p:{pts:L([[90,'始'],[60,'A'],[96,'B'],[66,'C'],[86,'D'],[93,'E']]),refs:[{x1:0,v1:90,x2:5,v2:90,text:'オーソドックスな高値',below:true}]},q:'ランニングトライアングルのつもりが、E波がオーソドックスな高値を超えた。',c:['カウント破たん','スラスト開始','問題ない','拡大型に変わる'],a:0,ex:'E波がオーソドックスな高値の内側で終わらなければ破たん。'},
+ {id:'st3',sec:'トライアングル',p:{pts:L([[10,'始'],[40,'1'],[22,'2'],[85,'3'],[70,'a'],[80,'b'],[73,'c'],[78,'d'],[75,'e']])},q:'インパルスの途中でこの横ばいの形を見つけた。何波と見当をつける？',c:['4波','2波','3波','5波'],a:0,ex:'トライアングルは最後のアクション波の直前（インパルスなら4波）に出る。'},
+ {id:'st4',sec:'トライアングル',d:'tri4',q:'トライアングル完成後のスラストを大きく超えて進んだ。考えられるのは？',c:['5波の延長','カウント破たん','フェイラー','ジグザグ'],a:0,ex:'スラストは一番大きな副次波と同じくらいが目安。'},
+ {id:'st5',sec:'トライアングル',q:'トライアングルのE波の終点がC波の終点を超えた。',c:['破たん','問題ない','拡大型','スラスト開始'],a:0,ex:'E波の目安はA-Cライン。C波の終点を超えたら破たん。'},
+ {id:'st6',sec:'トライアングル',d:'triAsc',q:'片方のラインが水平なこの形の名前と、抜ける方向は？',c:['バリアー型・水平なラインの方向へ','拡大型・逆方向へ','ランニング・下へ','対称型・どちらでも'],a:0,ex:'通常はB-Dラインが水平になる。'},
+ {id:'st7',sec:'トライアングル',q:'トライアングルで転換点になりやすい時間は？',c:['2本のラインの交点付近','E波の始点','A波の終点','D波の終点'],a:0,ex:'A-CラインとB-Dラインを延ばした交点。'},
+ {id:'st8',sec:'トライアングル',q:'インパルスの2波にトライアングルは出る？',c:['ほとんど出ない','よく出る','必ず出る','4波には出ない'],a:0,ex:'4波に出る。'},
+ {id:'st9',sec:'トライアングル',q:'トライアングルの副次波のうち、トライアングルになれるのは？',c:['1つだけ（E波に多い）','すべて','A波だけ','2つまで'],a:0,ex:'A波にはトライアングルは出ない。'},
+ {id:'st10',sec:'トライアングル',q:'A-CラインとB-Dライン、傾きが緩やかになりやすいのは？',c:['B-Dライン','A-Cライン','どちらも同じ','決まりはない'],a:0,ex:'ガイドライン。'},
+ {id:'sx1',sec:'複合修正',d:'dt',q:'ダブルスリーのX波は、直前のアクション波をどのくらい戻すことが多い？',c:['始点付近まで（90%ルールはない）','必ず90%以上','23.6%以下','必ず100%超'],a:0,ex:'X波はフラットのB波に当たる。'},
+ {id:'sx2',sec:'複合修正',q:'ダブルスリーでY波がW波の終点を大きく超えた。成り立つ条件は？',c:['X波がW波をほぼ100%戻している','X波が小さい','Y波がトライアングル','W波がインパルス'],a:0,ex:'X波の戻りが小さいなら別のカウントを探す。'},
+ {id:'sx3',sec:'複合修正',q:'トリプルスリーの1つ目のX波にならない波形は？',c:['トライアングル','ジグザグ','フラット','ダブルジグザグ'],a:0,ex:'X波はほかのあらゆる修正波になりうる。'},
+ {id:'sx4',sec:'複合修正',q:'複合修正でつながる修正波は最大いくつ？',c:['3つ','2つ','4つ','制限なし'],a:0,ex:'W-X-Y-X-Zまで。'},
+ {id:'sg1',sec:'ガイドライン',p:{pts:L([[10,'始'],[30,'1'],[22,'2'],[38,'i'],[32,'ii'],[60,'iii'],[52,'iv'],[72,'3']]),hl:[2,7]},q:'この後の4波の安値が止まりやすいのは？',c:['3波の中のivの終点付近','1波の終点','2波の終点','3波の始点'],a:0,ex:'プリービアス4波のガイドライン。'},
+ {id:'sg2',sec:'ガイドライン',q:'修正局面で出来高が最も少なくなった。言えることは？',c:['修正の終わりが近い','修正が始まったばかり','トレンドが加速','意味はない'],a:0,ex:'修正局面では出来高が時間とともに減る。'},
+ {id:'sg3',sec:'ガイドライン',q:'複数のフィボナッチ比率が重なる価格帯は？',c:['転換点になりやすい','必ずブレイクする','意味はない','ルール違反になる'],a:0,ex:'比率はゆるいガイドライン。重なる地点は注目。'},
+ {id:'sg4',sec:'ガイドライン',q:'B波の個性として正しいのは？',c:['上昇再開と誤解させる“まやかし”の動き','最も力強い','悲観の中の上昇','出来高が最大'],a:0,ex:'すっきりしない相場ならB波を疑う。'},
+ {id:'sg5',sec:'ガイドライン',q:'4波の個性は？',c:['横ばい・複雑・長期化しやすい','最も力強い','楽観が広がる','急落する'],a:0,ex:'リアルタイムでの判断が難しい。'},
+ {id:'sg6',sec:'ガイドライン',q:'本書がフィボナッチ比率ではないとするのは？',c:['1.382','0.618','1.618','0.382'],a:0,ex:'0.764・0.786・1.236・1.382・3.618。'},
+ {id:'sg7',sec:'ガイドライン',q:'インパルス全体は、4波のあたりで何対何に分かれやすい？',c:['0.382：0.618','1：1','0.5：0.5','0.236：0.764'],a:0,ex:'黄金比に分かれやすい。'},
+ {id:'sg8',sec:'ガイドライン',q:'3波の個性は？',c:['最も力強く延長しやすい。ギャップや好材料','悲観の中で戻り売りされる','横ばいで複雑','楽観が広がるが弱い'],a:0,ex:'3波の3波が最大の注目局面。'},
+ {id:'sg9',sec:'ガイドライン',q:'E波の個性は？',c:['方向を裏付ける材料が出て支持線を一時的に割ることも','最も力強い','出来高が最大','投資家が最も悲観的'],a:0,ex:'実際は修正の最終局面。'},
+ {id:'sg10',sec:'ガイドライン',q:'波の個性がよく当てはまるのは？',c:['プライマリー級以上の大きな波','1分足の波','すべての波で同じ','修正波だけ'],a:0,ex:'小さい波には当てはまらない。'},
+];
+const SDM=Object.fromEntries(SD.map(x=>[x.id,x]));
+const DSECS=['すべて','基本','インパルス','ダイアゴナル','ジグザグ','フラット','トライアングル','複合修正','ガイドライン','副次波'];
+/* 図形の自動生成 */
+function gen5(targets){const tg=pick(targets);for(let n=0;n<4000;n++){const p0=ri(5,25),w=rnd(15,35),p1=Math.round(p0+w),p2=Math.round(p1-w*rnd(.3,1.15)),p3=Math.round(p2+w*rnd(.6,2.8)),p4=Math.round(p3-(p3-p2)*rnd(.15,.95)),p5=Math.round(p4+w*rnd(.4,2));const v=[p0,p1,p2,p3,p4,p5],c=five(v);if(c.shape&&c.ans===tg)return {k:'5',v}}return {k:'5',v:[10,40,25,85,65,100]}}
+function genZ(){const tg=pick(['ok','ok','ok','b','c']);for(let n=0;n<500;n++){const a=100-ri(20,45),L=100-a,b=Math.round(tg==='b'?a+L*rnd(1.03,1.25):a+L*rnd(.35,.85)),c=Math.round(tg==='c'?a+(b-a)*rnd(.1,.8):a-L*rnd(.3,1.2)),v=[100,a,b,c];if(zig(v).shape&&zig(v).ans===tg)return {k:'z',v}}return {k:'z',v:[100,60,80,40]}}
+function genF(){const tg=pick(['reg','exp','exp','run','none']);for(let n=0;n<500;n++){const a=100-ri(20,40),L=100-a;let b,c;
+  if(tg==='reg'){b=a+L*rnd(.92,1.03);c=a-L*rnd(.03,.25)}else if(tg==='exp'){b=a+L*rnd(1.08,1.45);c=a-L*rnd(.2,1)}else if(tg==='run'){b=a+L*rnd(1.08,1.4);c=a+L*rnd(.1,.5)}else{b=a+L*rnd(.4,.85);c=a-L*rnd(.1,.6)}
+  const v=[100,a,Math.round(b),Math.round(c)];if(flatC(v).ans===tg)return {k:'f',v}}return {k:'f',v:[100,70,108,60]}}
+function genT(){const tg=pick(['con','con','exp','none']);for(let n=0;n<800;n++){let v;
+  if(tg==='exp'){const s=80,a=s-ri(6,12),b=a+ri(8,14),c=a-ri(5,12),d=b+ri(5,12),e=c-ri(5,12);v=[s,a,b,c,d,e]}
+  else{const run=Math.random()<.4,s=100,a=ri(50,65),b=run?s+ri(2,8):a+ri(22,34),c=a+ri(2,Math.max(3,Math.round((b-a)*.4))),d=b-ri(2,Math.max(3,Math.round((b-c)*.5))),e=c+ri(1,Math.max(2,Math.round((d-c)*.6)));v=[s,a,b,c,d,e];
+    if(tg==='none'){const w=ri(0,2);if(w===0)v[3]=a-ri(2,6);else if(w===1)v[4]=b+ri(2,6);else v[5]=c-ri(2,5)}}
+  if(tri(v).shape&&tri(v).ans===tg)return {k:'t',v}}return {k:'t',v:[100,60,92,68,85,74]}}
+const XN={zig:'ジグザグ',flat:'フラット',tri:'トライアングル',texp:'拡大型トライアングル',dz:'ダブルジグザグ',imp:'インパルス'};
+function genX(){const n=Math.random()<.6?2:3,pool=['zig','flat','flat','tri','zig','flat','tri','texp','dz','imp','flat'];return {k:'x',f:[...Array(n)].map(()=>pick(pool))}}
+function judgeX(f){const bad=f.filter(x=>['texp','dz','imp'].includes(x)),zc=f.filter(x=>x==='zig').length,tnl=f.slice(0,-1).includes('tri');return {ans:bad.length?'bad':tnl?'tri':zc>1?'zig':'ok',bad,zc,tnl}}
+const X_CH=[['ok','成立する'],['zig','不成立：ジグザグが2つ以上'],['tri','不成立：トライアングルが最後以外にある'],['bad','不成立：W・Y・Zに使えない波形がある']];
+const fmtP=x=>(Math.round(x*10)/10).toFixed(1).replace(/\.0$/,'');
+function genR(){return {k:'r',t:ri(0,7),a:ri(8,30)}}
+function mkR(it){const a=it.a;const opt=(c,ds)=>({c:[c,...ds],ex:''});
+  switch(it.t){
+  case 0:return {q:`1波が+${a}%上昇し、3波が延長した。5波の大きさの第1の目安は？`,c:[`+${a}%`,`+${fmtP(a*2.618)}%`,`+${fmtP(a*.236)}%`,`+${fmtP(a*4.236)}%`],ex:'波の均等性：3波が延長すると1波と5波がそろいやすい（次いで0.618倍・1.618倍）。'};
+  case 1:return {q:`1波が+${a}%上昇した。3波が延長するときの第1の目安は？`,c:[`+${fmtP(a*1.618)}%`,`+${fmtP(a*.618)}%`,`+${a}%`,`+${fmtP(a*1.382)}%`],ex:'3波は1波の1.618倍、次に2.618倍、さらに4.236倍。'};
+  case 2:{const w=a*2,top=100+w;return {q:`3波が100から${top}まで上昇した。4波の比率による戻りの目安は？`,c:[`${fmtP(top-w*.382)}付近（38.2%戻し）`,`${fmtP(top-w*.618)}付近（61.8%戻し）`,`${fmtP(top-w*.1)}付近（10%戻し）`,`${fmtP(100)}付近（100%戻し）`],ex:'4波は3波の38.2%が目安。3波の中の4波の終点も目安になる。'}}
+  case 3:{const w=a,top=100+w;return {q:`1波が100から${top}まで上昇した。2波の比率による戻りの目安は？`,c:[`${fmtP(top-w*.618)}か${fmtP(top-w*.5)}付近（61.8%か50%）`,`${fmtP(top-w*.236)}付近（23.6%）`,`${fmtP(100-w*.2)}付近（1波の始点割れ）`,`${fmtP(top-w*.1)}付近（10%）`],ex:'2波は1波の61.8%か50%が目安。1波の始点を割ったらルール違反。'}}
+  case 4:return {q:`1波の始点から3波の終点までが+${a}%。5波が延長するときの5波の目安は？`,c:[`+${fmtP(a*1.618)}%`,`+${fmtP(a*.382)}%`,`+${a}%`,`+${fmtP(a*.236)}%`],ex:'5波延長：1波の始点から3波の終点までの1.618倍。'};
+  case 5:return {q:`ジグザグのA波が${a}%下げた。C波の大きさの第1の目安は？`,c:[`${a}%下げ（A波と同じ）`,`${fmtP(a*4.236)}%下げ`,`${fmtP(a*.236)}%下げ`,`${fmtP(a*3.618)}%下げ`],ex:'C波はA波と同じが目安。次いで0.618倍か1.618倍。'};
+  case 6:return {q:`拡大型フラットのA波の大きさが${a}。B波の大きさの目安は？`,c:[`${fmtP(a*1.236)}か${fmtP(a*1.382)}（1.236倍か1.382倍）`,`${fmtP(a*.5)}（0.5倍）`,`${fmtP(a*.618)}（0.618倍）`,`${fmtP(a*.236)}（0.236倍）`],ex:'拡大型フラット：B波はA波の1.236倍か1.382倍、C波は1.618倍か2.618倍。'};
+  default:return {q:`収縮型トライアングルのA波の大きさが${a}。C波の大きさの目安は？`,c:[`${fmtP(a*.618)}（0.618倍）`,`${fmtP(a*1.618)}（1.618倍）`,`${fmtP(a*2.618)}（2.618倍）`,`${a}（同じ）`],ex:'同じ向きの副次波のうち1組以上が0.618倍になりやすい（拡大型は1.618倍）。'};}}
+let SUBD=null;
+function subData(){if(SUBD)return SUBD;SUBD=[];NOTES.forEach(n=>n.groups.forEach(g=>{if(!g.sub)return;const par=n.sec+(g.h.includes('型')?'（'+g.h.replace('の副次波の図解','')+'）':'');g.sub.forEach(([pos,dir,items])=>items.forEach(([f,r])=>SUBD.push({par,pos,f,r})))}));
+  [['インパルス','2波','tri'],['インパルス','3波','diag'],['インパルス','3波','zig'],['フラット','A波','tri'],['ジグザグ','A・C波','tri'],['フラット','C波','zig'],['ダイアゴナル（3-3-3-3-3型）','2・4波','tri']].forEach(([par,pos,f])=>SUBD.push({par,pos,f,r:'×'}));return SUBD}
+function genS(){const d=subData();return {k:'s',i:Math.floor(Math.random()*d.length)}}
+const S_CH=[['◎','◎ 最もよく出る'],['○','○ しばしば出る'],['△','△ ときどき出る'],['×','原則として出ない']];
+const GEN={'インパルス':()=>gen5(['imp','imp','none']),'ダイアゴナル':()=>gen5(['dc','de']),'ジグザグ':genZ,'フラット':genF,'トライアングル':genT,'複合修正':genX,'ガイドライン':genR,'副次波':genS};
+function itemSec(b){if(b.id)return SDM[b.id].sec;if(b.k==='5')return ['dc','de'].includes(five(b.v).ans)?'ダイアゴナル':'インパルス';return {z:'ジグザグ',f:'フラット',t:'トライアングル',x:'複合修正',r:'ガイドライン',s:'副次波'}[b.k]}
+function chartOf(s){if(s.d){const e=D[s.d];return `<div class="chart">${e.svg?e.svg():waveSVG(e.pts,{refs:s.nr?[]:(e.refs||[]),hl:e.hl})}</div>`}if(s.p)return `<div class="chart">${waveSVG(s.p.pts,{refs:s.p.refs||[],hl:s.p.hl})}</div>`;return ''}
+function xChart(f){const parts=[];f.forEach((x,i)=>{if(i)parts.push(`<div class="xi"><span class="xlab">X</span>${formSVG('zig','up')}<span>X波</span></div>`);parts.push(`<div class="xi"><span class="xlab">${'WYZ'[i]}</span>${formSVG(x,'dn')}<span>${XN[x]}</span></div>`)});return `<div class="chart xrow">${parts.join('')}</div>`}
+/* 1問を表示用にまとめる */
+function mk(b){
+  if(b.id){const s=SDM[b.id],o=b.o||s.c.map((_,i)=>i);return {sec:s.sec,q:esc(s.q),chart:chartOf(s),ch:o.map(i=>[String(i),esc(s.c[i])]),correct:String(s.a),ex:esc(s.ex),det:''}}
+  if(KIND[b.k]){const K=KIND[b.k],c=K.f(b.v);return {sec:itemSec(b),q:K.q,chart:`<div class="chart">${waveSVG(K.lab(b.v))}</div>`,ch:K.ch,correct:c.ans,ex:esc(explain(b)),det:K.det(c)}}
+  if(b.k==='x'){const j=judgeX(b.f),nm=b.f.length===2?'ダブルスリー':'トリプルスリー';const why=[];if(j.bad.length)why.push(`${[...new Set(j.bad)].map(x=>XN[x]).join('・')}はW・Y・Zに使えない`);if(j.tnl)why.push('トライアングルは最後のアクション波だけ');if(j.zc>1)why.push('ジグザグはW・Y・Zのうち1つまで');
+    return {sec:'複合修正',q:`この組み合わせは${nm}として成立する？`,chart:xChart(b.f),ch:X_CH,correct:j.ans,ex:why.length?why.join('。')+'。':'W・Y・Zは単純な修正波で、ジグザグは1つまで、トライアングルは最後だけ。条件を満たしている。',det:''}}
+  if(b.k==='r'){const r=mkR(b),o=b.o||[0,1,2,3];return {sec:'ガイドライン',q:r.q,chart:'',ch:o.map(i=>[String(i),esc(r.c[i])]),correct:'0',ex:esc(r.ex),det:''}}
+  if(b.k==='s'){const d=subData()[b.i]||subData()[0],nm=FORM[d.f].n.replace('<br>','');const ex=d.r==='×'?`${d.par}の${d.pos}に${nm}は原則として出ない。`:`本書の図解では、${d.par}の${d.pos}に${nm}は「${d.r}」（${{'◎':'最もよく出る','○':'しばしば出る','△':'ときどき出る'}[d.r]}）。`;
+    return {sec:'副次波',q:`${esc(d.par)}の${esc(d.pos)}に「${esc(nm)}」が出る頻度は？`,chart:`<div class="chart xrow"><div class="xi">${formSVG(d.f,'dn')}<span>${esc(nm)}</span></div></div>`,ch:S_CH,correct:d.r,ex:esc(ex),det:''}}
+}
+function withOrder(b){b=Object.assign({},b);delete b.o;if(b.id)b.o=shuffle(SDM[b.id].c.map((_,i)=>i));if(b.k==='r')b.o=shuffle([0,1,2,3]);return b}
+function newSession(cat,list){
+  if(!list){const pool=SD.filter(s=>cat==='すべて'||s.sec===cat).map(s=>({id:s.id}));const gens=cat==='すべて'?Object.values(GEN):(GEN[cat]?[GEN[cat]]:[]);const sp=shuffle(pool);list=[];
+    for(let i=0;i<10;i++){if(sp.length&&(!gens.length||Math.random()<.5))list.push(sp.pop());else if(gens.length)list.push(pick(gens)());else break}}
+  st.drill={list:list.map(withOrder),i:0,picked:null,score:0,review:!!st.dreview,cat};
+}
+const dkey=b=>JSON.stringify(b.id?{id:b.id}:Object.assign({},b,{o:undefined}));
+function renderDrillQ(seg){
+  const z=st.drill;
+  if(z.i>=z.list.length){V.innerHTML=`${seg}<div class="card"><span class="cat">RESULT</span><p class="big">${z.score}<small>/ ${z.list.length}</small></p><p>${z.score===z.list.length?'全問正解。':'間違えた問題は「間違えた問題リスト」で見直せます。'}</p>
+    <button class="btn primary" id="again">${z.review?'もう一度（間違えた問題）':'もう10問'}</button><button class="btn" id="wl">間違えた問題リスト（${(S.dwrong||[]).length}）</button><button class="btn" id="menu">メニューに戻る</button></div>`;
+    V.querySelector('#again').onclick=()=>{if(z.review){const w=(S.dwrong||[]).map(r=>r.b);if(!w.length){st.drill=null;renderDrill();return}st.dreview=true;newSession('すべて',shuffle(w).slice(0,10))}else{st.dreview=false;newSession(z.cat)}renderDrill()};
+    V.querySelector('#wl').onclick=()=>{st.drill=null;st.dview='wrong';renderDrill()};V.querySelector('#menu').onclick=()=>{st.drill=null;renderDrill()};return}
+  const b=z.list[z.i],m=mk(b),ans=z.picked!=null;
+  const opts=m.ch.map(([k,t])=>`<button class="choice ${ans?(k===m.correct?'ok':k===z.picked?'ng':''):''}" data-k="${esc(k)}" ${ans?'disabled':''}>${t}</button>`).join('');
+  const fb=ans?`<p class="verdict ${z.picked===m.correct?'ok':'ng'}">${z.picked===m.correct?'正解':'不正解'}</p><p class="ex">${m.ex}</p>${m.det}<button class="btn primary" id="nx">${z.i===z.list.length-1?'結果を見る':'次の問題'}</button>`:'';
+  V.innerHTML=`${seg}<div class="progress"><i style="width:${z.i/z.list.length*100}%"></i></div><div class="card"><div class="row"><span class="cat">${z.review?'復習 ':''}${esc(m.sec)} ・ ${z.i+1} / ${z.list.length}</span><span class="count">正解 ${z.score}</span></div>
+   <h2>${m.q}</h2>${m.chart}<div class="choices">${opts}</div>${fb}</div>`;
+  V.querySelectorAll('[data-k]').forEach(bt=>bt.onclick=()=>{z.picked=bt.dataset.k;const key=dkey(b);S.dwrong=S.dwrong||[];
+    if(z.picked===m.correct){z.score++;if(z.review)S.dwrong=S.dwrong.filter(r=>r.key!==key)}
+    else if(!S.dwrong.some(r=>r.key===key)){const base=Object.assign({},b);delete base.o;S.dwrong.unshift({key,b:base,t:Date.now()})}
+    save();renderDrill()});
+  if(ans)V.querySelector('#nx').onclick=()=>{z.i++;z.picked=null;renderDrill();window.scrollTo(0,0)};
+}
+function renderWrongList(seg){
+  const w=S.dwrong||[];
+  V.innerHTML=`${seg}<div class="card"><span class="cat">間違えた問題リスト</span><p class="big">${w.length}<small>問</small></p><p class="hint">復習で正解すると、リストから自動で外れます。</p>
+   <button class="btn primary" id="rv" ${w.length?'':'disabled'}>間違えた問題を解く（最大10問）</button><button class="btn" id="back">メニューに戻る</button></div>
+   ${w.map((r,i)=>{const m=mk(r.b);const ca=(m.ch.find(([k])=>k===m.correct)||['',''])[1];return `<div class="card"><span class="cat">${esc(m.sec)}</span><h3>${m.q}</h3>${m.chart}<p class="verdict ok">正解：${ca}</p><p class="ex">${m.ex}</p><div class="row"><span class="hint">${new Date(r.t).toLocaleDateString('ja-JP')}</span><button class="btn" data-del="${i}">リストから外す</button></div></div>`}).join('')}`;
+  V.querySelector('#back').onclick=()=>{st.dview=null;renderDrill()};
+  V.querySelector('#rv').onclick=()=>{st.dview=null;st.dreview=true;newSession('すべて',shuffle(w.map(r=>r.b)).slice(0,10));renderDrill();window.scrollTo(0,0)};
+  V.querySelectorAll('[data-del]').forEach(bt=>bt.onclick=()=>{S.dwrong.splice(+bt.dataset.del,1);save();renderDrill()});
+}
+function renderDrillMenu(seg){
+  const cat=st.dcat||'すべて',w=(S.dwrong||[]).length;
+  const cnt=c=>SD.filter(s=>c==='すべて'||s.sec===c).length;
+  V.innerHTML=`${seg}<div class="card"><span class="cat">判定ドリル</span><h2>図とルールで判定する</h2>
+   <p class="hint">ノートの全章から出題します。インパルス・ダイアゴナル・ジグザグ・フラット・トライアングル・複合修正・比率・副次波は、図や数値を毎回ランダムに作るので、何度でも新しい問題が出ます。</p>
+   <div class="chips" style="flex-wrap:wrap">${DSECS.map(c=>`<button class="chip" aria-pressed="${c===cat}" data-c="${c}">${c}</button>`).join('')}</div>
+   <p class="hint">${cat}：用意した問題 ${cnt(cat)}問${GEN[cat]||cat==='すべて'?'＋自動で作る問題（無制限）':''}</p>
+   <button class="btn primary" id="go">10問に挑戦</button><button class="btn" id="wl">間違えた問題リスト（${w}）</button></div>`;
+  V.querySelectorAll('[data-c]').forEach(bt=>bt.onclick=()=>{st.dcat=bt.dataset.c;renderDrill()});
+  V.querySelector('#go').onclick=()=>{st.dreview=false;newSession(cat);renderDrill()};
+  V.querySelector('#wl').onclick=()=>{st.dview='wrong';renderDrill()};
+}
+
 function renderDrill(){
   H.textContent='ルールで判定';
   const seg=`<div class="seg"><button aria-pressed="${st.dmode==='drill'}" data-m="drill">判定問題</button><button aria-pressed="${st.dmode==='edit'}" data-m="edit">動かして確認</button></div>`;
   if(st.dmode==='drill'){
-    if(!st.drill)st.drill={list:shuffle(DRILL),i:0,picked:null,score:0};
-    const z=st.drill,s=z.list[z.i],ans=z.picked!=null;
-    const K=KIND[s.k],c=K.f(s.v),correct=c.ans,q=K.q;
-    const opts=K.ch.map(([k,t])=>`<button class="choice ${ans?(k===correct?'ok':k===z.picked?'ng':''):''}" data-k="${k}" ${ans?'disabled':''}>${t}</button>`).join('');
-    const detail=ans?K.det(c):'';
-    const fb=ans?`<p class="verdict ${z.picked===correct?'ok':'ng'}">${z.picked===correct?'正解':'不正解'}</p><p class="ex">${esc(explain(s))}</p>${detail}<button class="btn primary" id="nx">次の問題</button>`:'';
-    V.innerHTML=`${seg}<div class="card"><div class="row"><span class="cat">DRILL ${z.i+1} / ${z.list.length}</span><span class="count">正解 ${z.score}</span></div>
-     <h2>${q}</h2><div class="chart">${waveSVG(K.lab(s.v))}</div><div class="choices">${opts}</div>${fb}</div>`;
-    V.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{z.picked=b.dataset.k;if(z.picked===correct)z.score++;renderDrill()});
-    if(ans)V.querySelector('#nx').onclick=()=>{z.i++;z.picked=null;if(z.i>=z.list.length){z.list=shuffle(DRILL);z.i=0;z.score=0}renderDrill()};
+    if(st.dview==='wrong')renderWrongList(seg);
+    else if(st.drill&&st.drill.list)renderDrillQ(seg);
+    else renderDrillMenu(seg);
   }else{
     const et=st.etype||'5',is5=et==='5',isT=et==='t';
     if(!st.edt)st.edt=[100,60,92,68,85,74];
