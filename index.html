@@ -922,12 +922,13 @@ function withOrder(b){b=Object.assign({},b);delete b.o;if(b.id)b.o=shuffle(SDM[b
 function newSession(cat,list){
   if(!list){const pool=SD.filter(s=>cat==='すべて'||s.sec===cat).map(s=>({id:s.id}));const gens=cat==='すべて'?Object.values(GEN):(GEN[cat]?[GEN[cat]]:[]);const sp=shuffle(pool);list=[];
     for(let i=0;i<10;i++){if(sp.length&&(!gens.length||Math.random()<.5))list.push(sp.pop());else if(gens.length)list.push(pick(gens)());else break}}
-  st.drill={list:list.map(withOrder),i:0,picked:null,score:0,review:!!st.dreview,cat};
+  st.drill={list:list.map(withOrder),i:0,picked:null,score:0,review:!!st.dreview,cat};persistD();
 }
+function persistD(){const z=st.drill;S.dsess=z&&z.list&&z.i<z.list.length?JSON.parse(JSON.stringify(z)):null;save()}
 const dkey=b=>JSON.stringify(b.id?{id:b.id}:Object.assign({},b,{o:undefined}));
 function renderDrillQ(seg){
   const z=st.drill;
-  if(z.i>=z.list.length){V.innerHTML=`${seg}<div class="card"><span class="cat">RESULT</span><p class="big">${z.score}<small>/ ${z.list.length}</small></p><p>${z.score===z.list.length?'全問正解。':'間違えた問題は「間違えた問題リスト」で見直せます。'}</p>
+  if(z.i>=z.list.length){if(S.dsess){S.dsess=null;save()}V.innerHTML=`${seg}<div class="card"><span class="cat">RESULT</span><p class="big">${z.score}<small>/ ${z.list.length}</small></p><p>${z.score===z.list.length?'全問正解。':'間違えた問題は「間違えた問題リスト」で見直せます。'}</p>
     <button class="btn primary" id="again">${z.review?'もう一度（間違えた問題）':'もう10問'}</button><button class="btn" id="wl">間違えた問題リスト（${(S.dwrong||[]).length}）</button><button class="btn" id="menu">メニューに戻る</button></div>`;
     V.querySelector('#again').onclick=()=>{if(z.review){const w=(S.dwrong||[]).map(r=>r.b);if(!w.length){st.drill=null;renderDrill();return}st.dreview=true;newSession('すべて',shuffle(w).slice(0,10))}else{st.dreview=false;newSession(z.cat)}renderDrill()};
     V.querySelector('#wl').onclick=()=>{st.drill=null;st.dview='wrong';renderDrill()};V.querySelector('#menu').onclick=()=>{st.drill=null;renderDrill()};return}
@@ -939,8 +940,8 @@ function renderDrillQ(seg){
   V.querySelectorAll('[data-k]').forEach(bt=>bt.onclick=()=>{z.picked=bt.dataset.k;const key=dkey(b);S.dwrong=S.dwrong||[];
     if(z.picked===m.correct){z.score++;if(z.review)S.dwrong=S.dwrong.filter(r=>r.key!==key)}
     else if(!S.dwrong.some(r=>r.key===key)){const base=Object.assign({},b);delete base.o;S.dwrong.unshift({key,b:base,t:Date.now()})}
-    save();renderDrill()});
-  if(ans)V.querySelector('#nx').onclick=()=>{z.i++;z.picked=null;renderDrill();window.scrollTo(0,0)};
+    persistD();renderDrill()});
+  if(ans)V.querySelector('#nx').onclick=()=>{z.i++;z.picked=null;persistD();renderDrill();window.scrollTo(0,0)};
 }
 function renderWrongList(seg){
   const w=S.dwrong||[];
@@ -954,13 +955,15 @@ function renderWrongList(seg){
 function renderDrillMenu(seg){
   const cat=st.dcat||'すべて',w=(S.dwrong||[]).length;
   const cnt=c=>SD.filter(s=>c==='すべて'||s.sec===c).length;
-  V.innerHTML=`${seg}<div class="card"><span class="cat">判定ドリル</span><h2>図とルールで判定する</h2>
+  const ds=S.dsess&&S.dsess.list&&S.dsess.i<S.dsess.list.length?S.dsess:null;
+  V.innerHTML=`${seg}${ds?`<div class="card"><span class="cat">途中の回があります</span><p>${ds.review?'間違えた問題の復習':esc(ds.cat||'すべて')}・${ds.i+1} / ${ds.list.length}問目（正解 ${ds.score}）</p><button class="btn primary" id="resume">続きから（${ds.i+1}/${ds.list.length}問目）</button><button class="btn" id="discard">この回をやめる</button></div>`:''}<div class="card"><span class="cat">判定ドリル</span><h2>図とルールで判定する</h2>
    <p class="hint">ノートの全章から出題します。インパルス・ダイアゴナル・ジグザグ・フラット・トライアングル・複合修正・比率・副次波は、図や数値を毎回ランダムに作るので、何度でも新しい問題が出ます。</p>
    <div class="chips" style="flex-wrap:wrap">${DSECS.map(c=>`<button class="chip" aria-pressed="${c===cat}" data-c="${c}">${c}</button>`).join('')}</div>
    <p class="hint">${cat}：用意した問題 ${cnt(cat)}問${GEN[cat]||cat==='すべて'?'＋自動で作る問題（無制限）':''}</p>
    <button class="btn primary" id="go">10問に挑戦</button><button class="btn" id="wl">間違えた問題リスト（${w}）</button></div>`;
   V.querySelectorAll('[data-c]').forEach(bt=>bt.onclick=()=>{st.dcat=bt.dataset.c;renderDrill()});
   V.querySelector('#go').onclick=()=>{st.dreview=false;newSession(cat);renderDrill()};
+  if(ds){V.querySelector('#resume').onclick=()=>{st.drill=JSON.parse(JSON.stringify(ds));st.dreview=!!ds.review;renderDrill();window.scrollTo(0,0)};V.querySelector('#discard').onclick=()=>{S.dsess=null;save();renderDrill()}}
   V.querySelector('#wl').onclick=()=>{st.dview='wrong';renderDrill()};
 }
 
